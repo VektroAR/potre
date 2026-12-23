@@ -30,6 +30,8 @@
       l.rel = "preload"; l.as = "font"; l.type = "font/woff2"; l.crossOrigin = ""; l.href = "letras/" + f + ".woff2";
       document.head.appendChild(l);
     });
+    /* Si se corta la señal y el resto del código no llega, la mesa se muestra servida igual, sin animaciones. */
+    setTimeout(function () { if (!window.POTRE) h.classList.remove("js", "arriba"); }, 6000);
   })(document.documentElement);
   /* Dentro del simulador de celular, el mouse hace de dedo. */
   if (/[?&]celu\b/.test(location.search)) document.head.appendChild(document.createElement("script")).src = "../presentacion/dedo.js";

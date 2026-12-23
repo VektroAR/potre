@@ -29,6 +29,13 @@
       l.rel = "preload"; l.as = "font"; l.type = "font/woff2"; l.crossOrigin = ""; l.href = "letras/" + f + ".woff2";
       document.head.appendChild(l);
     });
+    /* Si se corta la señal y los platos no llegan, lo dice en vez de quedar en blanco. */
+    setTimeout(function () {
+      var n = document.getElementById("nada");
+      if (!n || document.querySelector(".hoja")) return;
+      n.innerHTML = 'La carta está tardando. Si no aparece, revisá la señal y <a href="carta.html">volvé a cargarla</a>.';
+      n.hidden = false;
+    }, 8000);
   })(document.documentElement);
   /* Dentro del simulador de celular, el mouse hace de dedo. */
   if (/[?&]celu\b/.test(location.search)) document.head.appendChild(document.createElement("script")).src = "../presentacion/dedo.js";

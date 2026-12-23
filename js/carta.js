@@ -30,6 +30,7 @@
     });
     hoja.appendChild(lista); hojas.appendChild(hoja); secciones.push(hoja);
   });
+  document.getElementById("nada").hidden = true;   /* por si ya había salido el aviso de que tardaba */
 
   /* ÍNDICE: el mismo en la columna de escritorio y en el panel del celular */
   P.todos("[data-indice]").forEach(function (caja) {
