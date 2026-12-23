@@ -1,0 +1,80 @@
+/* EL CARTEL DE LA MESA. Misma madera, mismas letras y misma barra negra que la carta. */
+@font-face { font-family: Grenze; font-weight: 600; font-display: swap; src: url(../letras/grenze-600.woff2) format("woff2"); }
+@font-face { font-family: Grenze; font-weight: 700; font-display: swap; src: url(../letras/grenze-700.woff2) format("woff2"); }
+@font-face { font-family: Asap; font-weight: 400; font-display: swap; src: url(../letras/asap-400.woff2) format("woff2"); }
+@font-face { font-family: Asap; font-weight: 600; font-display: swap; src: url(../letras/asap-600.woff2) format("woff2"); }
+
+:root { --tabla: #e7c49d; --quemado: #1c0a02; --humo: #4a2a14; --ambar: #f7ae22; --alta: Grenze, "Palatino Linotype", Georgia, serif; --letra: Asap, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; --lado: 18px; --lado: clamp(16px, 5vw, 44px); --alto: 100vh; }
+@supports (height: 100svh) { :root { --alto: 100svh; } }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; background: #000; }
+body { margin: 0; background: #000; color: var(--quemado); font: 400 1.0625rem/1.42 var(--letra); font-variant-numeric: lining-nums; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, p { margin: 0; }
+h1, h2 { font-family: var(--alta); font-weight: 700; line-height: .98; text-wrap: balance; }
+img, svg, canvas { display: block; }
+button, input { font: inherit; color: inherit; border-radius: 0; margin: 0; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--quemado); outline-offset: 3px; }
+.boton { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 8px 20px; background: #000; color: #fff; font: 600 1.3rem/1.1 var(--alta); text-decoration: none; }
+
+/* La mesa: ocupa la pantalla y deja asomar lo que sigue */
+.vista { display: flex; flex-direction: column; height: calc(var(--alto) - 66px); min-height: 420px; background: #000; }
+.escena { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #1a0d06; }
+/* Alta: manda el ancho. Ancha: manda el alto. Es la misma cuenta que hace la cámara del 3D, por eso coinciden */
+#foto { position: absolute; left: 0; top: 50%; width: 100%; height: auto; transform: translateY(-50%); }
+@media (min-aspect-ratio: 3/5) { #foto { left: 50%; top: 0; width: auto; max-width: none; height: 100%; transform: translateX(-50%); } }
+#foto.sola { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform: none; }
+#mesa3d { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; touch-action: pan-y; cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#mesa3d.lista { opacity: 1; }
+#mesa3d:active { cursor: grabbing; }
+.pista { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 12px #000, 0 0 12px #000; pointer-events: none; transition: opacity .4s; }
+.pista.fuera { opacity: 0; }
+.vistas { display: flex; flex: none; justify-content: center; height: 60px; padding: 0 6px; background: #000; color: #fff; }
+.vistas button { position: relative; flex: 1 1 0; max-width: 220px; min-width: 0; font: 600 1.25rem/1 var(--alta); font-size: clamp(1.05rem, 5vw, 1.4rem); white-space: nowrap; }
+.vistas button::before { content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: 4px; background: var(--ambar); transform: scaleX(0); transition: transform .22s cubic-bezier(.2, .8, .3, 1); }
+.vistas button[aria-pressed="true"] { color: var(--ambar); }
+.vistas button[aria-pressed="true"]::before { transform: none; }
+.vistas :focus-visible { outline-color: var(--ambar); outline-offset: -5px; }
+
+/* La ficha: de frente y con sus datos */
+.ficha { padding: 20px var(--lado) 40px; background: var(--tabla) url(../img/tabla.webp) 0 0 / 760px auto; }
+.texto h1 { font-size: 2.5rem; font-size: clamp(2.1rem, 10.6vw, 3.6rem); }
+.texto p { margin-top: 12px; max-width: 34em; text-wrap: pretty; }
+.texto .boton { margin-top: 20px; max-width: 420px; }
+.tablita { width: 280px; width: min(76vw, 320px); margin: 34px auto 38px; border-radius: 5% / 3.333%; overflow: hidden; transform: translateZ(0); box-shadow: 0 1px 2px rgba(52, 20, 3, .6), 0 5px 9px rgba(52, 20, 3, .38), 0 18px 34px rgba(52, 20, 3, .42); }
+.tablita svg { width: 100%; height: auto; aspect-ratio: 2 / 3; }
+form { max-width: 560px; }
+form h2 { font-size: 2rem; }
+form h2 + p { margin-top: 8px; }
+label { display: block; margin: 18px 0 6px; font-weight: 600; }
+input { display: block; width: 100%; height: 56px; padding: 0 14px; border: 2px solid var(--quemado); background: none; font-size: 1.125rem; -webkit-appearance: none; appearance: none; }
+.ayuda { margin-top: 8px; font-size: .9688rem; color: var(--humo); text-wrap: pretty; }
+.aviso { font-weight: 600; margin-top: 8px; }
+.aviso:empty { display: none; }
+form .boton { margin-top: 24px; }
+
+footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding: 14px var(--lado); padding-bottom: calc(14px + env(safe-area-inset-bottom)); color: #b9b0a8; font-size: .9375rem; }
+footer button { min-height: 46px; text-decoration: underline; text-underline-offset: 3px; }
+footer :focus-visible { outline-color: var(--ambar); }
+.papel { display: none; }
+
+/* Tableta y compu: la tablita queda a la vista mientras se completan los datos */
+@media (min-width: 720px) {
+  .vista { height: calc(var(--alto) - 84px); }
+  .ficha { display: grid; grid-template-columns: minmax(250px, 380px) minmax(0, 560px); justify-content: center; column-gap: 64px; column-gap: clamp(36px, 7vw, 110px); padding-top: 34px; padding-bottom: 64px; }
+  .tablita { grid-column: 1; grid-row: 1 / 3; align-self: start; position: -webkit-sticky; position: sticky; top: 28px; width: 100%; margin: 6px 0 0; }
+  .texto, form { grid-column: 2; }
+  form { margin-top: 44px; }
+}
+/* Celular acostado: casi no hay alto, la mesa lo usa todo */
+@media (max-height: 480px) and (orientation: landscape) { .vista { height: var(--alto); min-height: 260px; } .vistas { height: 50px; } }
+.quieto *, .quieto *::before { transition: none !important; }
+
+@page { size: A4 portrait; margin: 0; }
+@media print {
+  html, body { background: #fff; }
+  main, footer { display: none !important; }
+  .papel { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .papel > svg { width: 210mm; height: 270mm; margin: 0 auto; }
+}

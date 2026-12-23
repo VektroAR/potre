@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Potre Resto Bar | El cartel de la mesa</title>
+<meta name="description" content="La tablita con el código de la carta de Potre. Se puede girar, mirar de cerca y escanear desde la pantalla.">
+<!-- Mientras sea una demostración, que no aparezca en buscadores. -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_AR">
+<meta property="og:site_name" content="Potre Resto Bar">
+<meta property="og:title" content="El cartel de la mesa">
+<meta property="og:description" content="La tablita con el código de la carta. Se puede girar y mirar de cerca.">
+<meta property="og:url" content="https://vektroar.github.io/potre/mesa/">
+<meta property="og:image" content="https://vektroar.github.io/potre/mesa/compartir.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="icon" href="../img/icono.png" type="image/png">
+<link rel="apple-touch-icon" href="../img/icono-180.png">
+<script>
+  (function (h) { var q = false; try { q = localStorage.getItem("potre-quieto") === "1"; } catch (e) {} h.className = "js" + (q ? " quieto" : ""); })(document.documentElement);
+</script>
+<link rel="stylesheet" href="mesa.css">
+<script defer src="logo.js"></script>
+<script defer src="qr.js"></script>
+<script defer src="cartel.js"></script>
+<script defer src="mesa.js"></script>
+</head>
+<body>
+<main>
+  <section class="vista" id="vista" aria-label="El cartel sobre una mesa">
+    <div class="escena">
+      <!-- La foto se ve al instante. Cuando el 3D está listo ocupa su lugar, en la misma posición. -->
+      <picture id="fotos">
+        <source media="(min-aspect-ratio: 1/1)" srcset="foto-ancha.webp">
+        <source media="(min-aspect-ratio: 3/5)" srcset="foto-mesa.webp">
+        <img id="foto" src="foto-alta.webp" alt="Una tablita de madera clara con el logo de Potre y un código marcados a fuego, parada en medio tronquito. Al lado hay una pizza y una cerveza.">
+      </picture>
+      <canvas id="mesa3d" aria-hidden="true"></canvas>
+      <p class="pista" id="pista" hidden>Arrastralo para girarlo</p>
+    </div>
+    <div class="vistas" role="group" aria-label="Desde dónde mirarlo">
+      <button type="button" data-vista="mesa" aria-pressed="true">En la mesa</button>
+      <button type="button" data-vista="cerca" aria-pressed="false">De cerca</button>
+      <button type="button" data-vista="dorso" aria-pressed="false">De atrás</button>
+    </div>
+  </section>
+
+  <div class="ficha">
+    <section class="texto">
+      <h1>El cartel de la mesa</h1>
+      <p>Una tablita de madera clara, marcada a fuego como el logo, parada en medio tronquito. Mide 10 × 15 cm y va una por mesa.</p>
+      <p>El código ya abre la carta. Para probarlo, tocá “De cerca” y apuntale con la cámara de otro teléfono.</p>
+      <a class="boton" href="../index.html">Ver la carta</a>
+    </section>
+
+    <div class="tablita" id="tablita"></div>
+
+    <form id="datos" autocomplete="off" novalidate>
+      <h2>Qué lleva escrito</h2>
+      <p>Lo que cambies acá se ve al momento en la tablita y en la mesa.</p>
+      <label for="d-web">Dirección de la carta</label>
+      <input id="d-web" name="web" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="70" aria-describedby="aviso">
+      <p class="aviso" id="aviso" role="status"></p>
+      <label for="d-red">Red de WiFi</label>
+      <input id="d-red" name="red" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="32">
+      <label for="d-clave">Clave del WiFi</label>
+      <input id="d-clave" name="clave" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" aria-describedby="ayuda-clave">
+      <p class="ayuda" id="ayuda-clave">Si la cambian seguido, conviene dejarla vacía: la tablita se graba una sola vez.</p>
+      <button type="submit" class="boton">Imprimir una prueba</button>
+      <p class="ayuda">Salen dos en una hoja A4, a tamaño real y con marcas para cortar. Lo que escribas queda en esta pantalla: no se guarda ni se envía.</p>
+    </form>
+  </div>
+</main>
+
+<footer>
+  <p>Versión de demostración. Las imágenes son ilustrativas.</p>
+  <button type="button" id="quieto" aria-pressed="false">Ver sin animaciones</button>
+</footer>
+
+<!-- Lo único que sale por la impresora -->
+<div class="papel" id="papel" aria-hidden="true"></div>
+</body>
+</html>
