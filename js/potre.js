@@ -1,234 +1,265 @@
-/* POTRE RESTO BAR: comportamiento común a la portada y a la carta.
-   Sin librerías. Cada bloque arranca solo si encuentra sus elementos en la página. */
+/* POTRE RESTO BAR. Sin librerías.
+   La mesa (cuatro tramos) queda siempre quieta detrás; cada sección de la carta se abre encima y "atrás" vuelve a la mesa. */
 (function () {
   "use strict";
   var doc = document, raiz = doc.documentElement;
   var uno = function (s, d) { return (d || doc).querySelector(s); };
   var todos = function (s, d) { return Array.prototype.slice.call((d || doc).querySelectorAll(s)); };
-  var pesos = function (n) { return "$ " + String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
+  var nuevo = function (tipo, clase, texto) { var e = doc.createElement(tipo); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; };
+  var miles = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "."); };
+  var quieto = function () { return raiz.classList.contains("quieto"); };
+  /* Sin tildes ni mayúsculas, letra por letra: así "rucula" encuentra "Rúcula" y se puede marcar en el lugar justo. */
+  var plano = function (t) { return t.toLowerCase().replace(/[áàäâ]/g, "a").replace(/[éèëê]/g, "e").replace(/[íìï]/g, "i").replace(/[óòö]/g, "o").replace(/[úùüû]/g, "u").replace(/ñ/g, "n").replace(/ç/g, "c"); };
+  var clave = function (t) { return plano(t).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); };
 
-  /* LA CARTA COMO DATOS ------------------------------------------------ */
-  function leerCarta() {
-    if (!window.CARTA) return null;
-    return window.CARTA.secciones.map(function (s) {
-      return {
-        id: s.id, grupo: s.grupo, titulo: s.titulo, nota: s.nota || "",
-        platos: s.platos.trim().split("\n").map(function (linea) {
-          var p = linea.split("|").map(function (x) { return x.trim(); }), precios = [];
-          if (p[1] && p[1] !== "-") p[1].split("/").forEach(function (t) {
-            var m = t.trim().match(/^(.*?)\s*(\d+)$/);
-            if (m) precios.push({ tamano: m[1], valor: +m[2] });
-          });
-          return { nombre: p[0], precios: precios, desc: p[2] || "" };
-        })
-      };
+  /* LA CARTA COMO DATOS ------------------------------------------------- */
+  var CARTA = {}, ORDEN = [];
+  (window.CARTA ? window.CARTA.secciones : []).forEach(function (s) {
+    var sec = { id: s.id, tramo: s.tramo, titulo: s.titulo, nota: s.nota || "", foto: s.foto || "", grupos: [] }, g = null, usadas = {};
+    s.platos.trim().split("\n").forEach(function (linea) {
+      if (linea.charAt(0) === "#") { var h = linea.slice(1).split("|"); g = { titulo: h[0].trim(), nota: (h[1] || "").trim(), platos: [] }; sec.grupos.push(g); return; }
+      if (!g) { g = { titulo: "", platos: [] }; sec.grupos.push(g); }
+      var p = linea.split("|").map(function (x) { return x.trim(); }), precios = [];
+      if (p[1] && p[1] !== "-") p[1].split("/").forEach(function (t) { var m = t.trim().match(/^(.*?)\s*(\d+)$/); if (m) precios.push({ t: m[1], v: +m[2] }); });
+      var c = clave(p[0]); if (usadas[c]) c += "-" + clave(g.titulo); usadas[c] = 1;
+      g.platos.push({ clave: c, nombre: p[0], precios: precios, desc: p[2] || "", plano: plano([p[0], p[2] || "", g.titulo, s.titulo].join(" ")) });
     });
-  }
-  var carta = leerCarta();
-  window.POTRE = { carta: carta, pesos: pesos, uno: uno, todos: todos };
+    CARTA[s.id] = sec; ORDEN.push(sec);
+  });
+  window.POTRE = { carta: CARTA };
+  doc.getElementById("tarda").hidden = !!window.CARTA;
+  if (window.CARTA) todos("[data-fecha-carta]").forEach(function (e) { e.textContent = window.CARTA.fecha; });
 
-  /* Los precios de la portada salen de carta-datos.js. Si un plato tiene tamaños, se muestra el más grande. */
-  if (carta) {
-    var precio = {};
-    carta.forEach(function (s) { s.platos.forEach(function (p) { if (p.precios.length && !(p.nombre in precio)) precio[p.nombre] = p.precios[p.precios.length - 1].valor; }); });
-    todos("[data-precio]").forEach(function (e) { var v = precio[e.getAttribute("data-precio")]; if (v) e.textContent = pesos(v); });
-    todos("[data-fecha-carta]").forEach(function (e) { e.textContent = window.CARTA.fecha; });
+  /* LA MESA ------------------------------------------------------------- */
+  var mesa = doc.getElementById("mesa"), TRAMOS = ["comer", "tomar", "dulce", "lugar"], tramo = 0, titulo0 = doc.title;
+  var hoja = doc.getElementById("hoja"), busqueda = doc.getElementById("busqueda"), consulta = doc.getElementById("consulta"), abierta = null, llegoDeLaMesa = false;
+  var ancha = matchMedia("(min-width: 1000px)");   /* compu: la mesa y la carta se ven a la vez */
+  function marcar(cual) { todos("#barra a").forEach(function (a) { if (a.getAttribute("data-tramo") === cual) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
+  function irATramo(i, suave) {
+    tramo = i; marcar(TRAMOS[i]);
+    var x = i * mesa.clientWidth;
+    if (suave && !quieto() && "scrollBehavior" in raiz.style) mesa.scrollTo({ left: x, behavior: "smooth" }); else mesa.scrollLeft = x;
+    prenderLuces();
   }
-
-  /* LO QUE SE SIRVE ---------------------------------------------------- */
-  /* Cada .cosa entra una sola vez. La foto se pide antes de llegar y se espera a que esté lista: nunca aparece a medias. */
+  var pedido = false;
+  mesa.addEventListener("scroll", function () {
+    if (pedido || (abierta && !ancha.matches)) return; pedido = true;
+    requestAnimationFrame(function () {
+      pedido = false; if (abierta && !ancha.matches) return;
+      var i = Math.max(0, Math.min(3, Math.round(mesa.scrollLeft / mesa.clientWidth)));
+      if (i !== tramo) { tramo = i; marcar(TRAMOS[i]); if (!ancha.matches) history.replaceState(history.state, "", "#" + TRAMOS[i]); prenderLuces(); }
+    });
+  }, { passive: true });
+  addEventListener("resize", function () { if (!abierta || ancha.matches) mesa.scrollLeft = tramo * mesa.clientWidth; });
+  function prenderLuces() {
+    var luz = uno(".vista-prendida"); if (tramo !== 3 || luz.classList.contains("prendida")) return;
+    luz.loading = "eager"; lista(luz).then(function () { setTimeout(function () { luz.classList.add("prendida"); }, 350); });
+  }
   function lista(img) {
-    if (!img) return Promise.resolve();
-    img.loading = "eager";
-    var espera = new Promise(function (ok) { setTimeout(ok, 2500); });
-    var foto = img.decode ? img.decode().catch(function () {}) : Promise.resolve();
+    var espera = new Promise(function (ok) { setTimeout(ok, 2500); }), foto = img.decode ? img.decode().catch(function () {}) : Promise.resolve();
     return Promise.race([foto, espera]);
   }
-  var cosas = todos(".cosa");
-  function poner(c, animar) {
-    if (c.classList.contains("puesta")) return;
-    c.classList.add("puesta");
-    if (animar && !raiz.classList.contains("quieto")) c.classList.add("anima");
-  }
-  function visible(e) { var r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }
-  if ("IntersectionObserver" in window) {
-    var cerca = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) { cerca.unobserve(e.target); todos("img", e.target).concat(e.target.tagName === "IMG" ? [e.target] : []).forEach(function (i) { i.loading = "eager"; }); } });
-    }, { rootMargin: "1200px 0px" });
-    var llega = new IntersectionObserver(function (es) {
-      var turno = 0;
-      es.forEach(function (e) {
-        var c = e.target;
-        if (e.isIntersecting) {
-          llega.unobserve(c);
-          var demora = turno++ * 90;
-          lista(c.tagName === "IMG" ? c : uno("img", c)).then(function () { setTimeout(function () { poner(c, visible(c)); }, demora); });
-        } else if (e.boundingClientRect.bottom < 0) { llega.unobserve(c); poner(c, false); }   /* se salteó: al subir ya está puesta */
-      });
-    }, { rootMargin: "0px 0px -12% 0px", threshold: .01 });
-    cosas.forEach(function (c) { cerca.observe(c); llega.observe(c); });
+  /* Al entrar se sirve la mesa: cada plato llega de su lado y queda. */
+  var LADOS = [["-70vw", "0", "-16deg"], ["60vw", "0", "14deg"], ["60vw", "0", "14deg"], ["-60vw", "0", "-14deg"], ["0", "60vh", "10deg"], ["60vw", "0", "14deg"], ["-60vw", "20vh", "-14deg"], ["0", "50vh", "-10deg"]];
+  todos("#comer .plato").forEach(function (p, i) {
+    p.style.setProperty("--i", i); p.style.setProperty("--de-x", LADOS[i][0]); p.style.setProperty("--de-y", LADOS[i][1]); p.style.setProperty("--de-g", LADOS[i][2]);
+    lista(uno("img", p)).then(function () { p.classList.add("puesto"); });
+  });
 
-    var prender = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (!e.isIntersecting && e.boundingClientRect.bottom > 0) return;
-        prender.unobserve(e.target);
-        var luz = e.target;
-        lista(uno("img", luz)).then(function () { luz.classList.add(luz.classList.contains("farol") ? "prendido" : "prendida"); });
-      });
-    }, { rootMargin: "0px 0px -38% 0px" });
-    todos(".farol, .vista-prendida").forEach(function (l) { prender.observe(l); });
-  } else {
-    cosas.forEach(function (c) { poner(c, false); });
-    todos(".farol").forEach(function (l) { l.classList.add("prendido"); });
-    todos(".vista-prendida").forEach(function (l) { l.classList.add("prendida"); });
+  /* Si una foto no llega por la señal, se vuelve a pedir dos veces más. */
+  function reintentar(i) {
+    var v = +(i.getAttribute("data-vez") || 0) + 1; if (v > 2) return; i.setAttribute("data-vez", v);
+    setTimeout(function () { var s = i.srcset, u = i.src.split("?")[0] + "?" + v; i.srcset = ""; i.src = u; if (s) i.srcset = s.replace(/\.webp(\?\d)?/g, ".webp?" + v); }, 1200 * v);
   }
+  doc.addEventListener("error", function (e) { if (e.target.tagName === "IMG") reintentar(e.target); }, true);
+  todos("#mesa img").forEach(function (i) { if (i.complete && !i.naturalWidth) reintentar(i); });   /* las que fallaron antes de llegar acá */
 
-  /* LA BARRA ----------------------------------------------------------- */
-  var portada = uno("#inicio");
-  if (portada && "IntersectionObserver" in window) {
-    new IntersectionObserver(function (es) { raiz.classList.toggle("arriba", es[0].isIntersecting); }, { rootMargin: "-35% 0px 0px 0px" }).observe(portada);
-    var enlaces = todos(".barra-nav a");
-    var secciones = enlaces.map(function (a) { return uno(a.getAttribute("href")); });
-    var enVista = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) enlaces.forEach(function (a, i) { var si = secciones[i] === e.target; a.classList.toggle("aca", si); if (si) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    secciones.forEach(function (s) { if (s) enVista.observe(s); });
+  /* UNA SECCIÓN DE LA CARTA --------------------------------------------- */
+  function img(foto, ancho, medidas) { var i = new Image(); i.decoding = "async"; i.alt = ""; i.sizes = medidas; i.srcset = (foto === "pizza" ? [420, 620, 860] : [240, 360, 520]).map(function (w) { return "img/" + foto + "-" + w + ".webp " + w + "w"; }).join(", "); i.src = "img/" + foto + "-" + ancho + ".webp"; return i; }
+  function fila(p, cols) {
+    var li = nuevo("li"), extra = []; li.id = "p-" + p.clave;
+    li.appendChild(nuevo("span", "n", p.nombre));
+    if (cols) {
+      cols.forEach(function (c) { var q = p.precios.filter(function (x) { return x.t === c; })[0], s = nuevo("span", "p", ""); if (q) { s.appendChild(nuevo("span", "oculto", c + " ")); s.appendChild(doc.createTextNode(miles(q.v))); } li.appendChild(s); });
+      extra = p.precios.filter(function (x) { return cols.indexOf(x.t) < 0; }).map(function (x) { return x.t + ": " + miles(x.v) + "."; });
+    } else li.appendChild(p.precios.length ? nuevo("span", "p", miles(p.precios[0].v)) : nuevo("span", "p sin", "Consultar"));
+    var d = [p.desc].concat(extra).filter(Boolean).join(" ");
+    if (d) li.appendChild(nuevo("span", "d", d));
+    return li;
   }
-
-  /* EL ÍNDICE ---------------------------------------------------------- */
-  var indice = uno("#indice"), abridores = todos("[aria-controls='indice']");
-  if (indice) {
-    var volver = null;
-    var cerrar = function (foco) {
-      if (indice.hidden) return;
-      indice.hidden = true; raiz.classList.remove("trabado");
-      abridores.forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
-      if (foco !== false && volver) volver.focus();
-    };
-    abridores.forEach(function (b) {
-      b.addEventListener("click", function () {
-        volver = b; indice.hidden = false; raiz.classList.add("trabado"); b.setAttribute("aria-expanded", "true");
-        uno(".indice-cerrar", indice).focus({ preventScroll: true });
-      });
+  function columnas(g) {
+    var cuenta = {}, orden = [], con = 0;
+    g.platos.forEach(function (p) { if (p.precios.length > 1) con++; p.precios.forEach(function (x) { if (!x.t) return; if (!cuenta[x.t]) { cuenta[x.t] = 0; orden.push(x.t); } cuenta[x.t]++; }); });
+    if (!con) return null;
+    var cols = orden.filter(function (t) { return cuenta[t] > 1; });
+    return cols.length ? cols : orden;
+  }
+  function dibujar(sec) {
+    hoja.textContent = "";
+    var larga = sec.foto && sec.titulo.split(" ").some(function (w) { return w.length > 10; }), cab = nuevo("header", "hoja-cabeza" + (sec.foto ? "" : " sin-foto") + (larga ? " largo" : "")), v = nuevo("a", "volver"), h = nuevo("h1", "", sec.titulo);
+    v.href = "#" + sec.tramo; v.innerHTML = '<svg aria-hidden="true"><use href="#volver"/></svg>Secciones'; h.tabIndex = -1; h.id = "t-hoja"; hoja.setAttribute("aria-labelledby", "t-hoja");
+    cab.appendChild(v); cab.appendChild(h); if (sec.nota) cab.appendChild(nuevo("p", "nota", sec.nota));
+    if (sec.foto) { var f = nuevo("span", "hoja-foto"); f.appendChild(img(sec.foto, sec.foto === "pizza" ? 420 : 360, "(min-width: 600px) 280px, 49vw")); cab.appendChild(f); }
+    hoja.appendChild(cab);
+    sec.grupos.forEach(function (g) {
+      var caja = nuevo("div", "grupo"), cols = columnas(g), ul = nuevo("ul", "filas");
+      if (g.titulo) caja.appendChild(nuevo("h2", "", g.titulo));
+      if (g.nota) caja.appendChild(nuevo("p", "grupo-nota", g.nota));
+      if (cols) { caja.classList.add("con-tamanos"); caja.style.setProperty("--n", cols.length); var t = nuevo("div", "tamanos"); t.setAttribute("aria-hidden", "true"); cols.forEach(function (c) { t.appendChild(nuevo("span", "", c)); }); caja.appendChild(t); }
+      g.platos.forEach(function (p) { ul.appendChild(fila(p, cols)); }); caja.appendChild(ul); hoja.appendChild(caja);
     });
-    uno(".indice-cerrar", indice).addEventListener("click", cerrar);
-    indice.addEventListener("click", function (e) { if (e.target === indice) cerrar(); else if (e.target.closest("nav a")) cerrar(false); });
-    indice.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") { cerrar(); return; }
-      if (e.key !== "Tab") return;
-      var f = todos("a, button", indice), a = f[0], z = f[f.length - 1];
-      if (e.shiftKey && doc.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && doc.activeElement === z) { e.preventDefault(); a.focus(); }
-    });
-    addEventListener("resize", function () { if (innerWidth >= 1024) cerrar(false); });
+    hoja.appendChild(nuevo("p", "precios-nota", "Precios en pesos."));
+    var sig = ORDEN[(ORDEN.indexOf(sec) + 1) % ORDEN.length], nav = nuevo("nav", "sigue"), a = nuevo("a"), tx = nuevo("span");
+    a.href = "#" + sig.id; tx.appendChild(nuevo("small", "", "Seguí con")); tx.appendChild(nuevo("b", "", sig.titulo)); a.appendChild(tx);
+    if (sig.foto) { var pl = nuevo("span", "plato"); pl.appendChild(img(sig.foto, sig.foto === "pizza" ? 420 : 240, "130px")); a.appendChild(pl); }
+    nav.setAttribute("aria-label", "Sección siguiente"); nav.appendChild(a); hoja.appendChild(nav);
   }
 
-  /* ELEGIR LA PIZZA ---------------------------------------------------- */
-  var sabores = uno("#sabores"), servida = uno("#servida");
-  if (sabores && servida) {
-    var pizzas = todos(".pizza", servida), actual = pizzas[0], pedido = 0;
-    var cargar = function (p) {
-      var i = uno("img", p);
-      if (i.dataset.src) { i.srcset = i.dataset.srcset; i.src = i.dataset.src; delete i.dataset.src; }
-      return i;
-    };
-    /* Cuando la sección está a la vista, las otras cuatro se piden de a una: al tocar, ya están. */
-    if ("IntersectionObserver" in window) {
-      var antes = new IntersectionObserver(function (es) {
-        if (!es[0].isIntersecting) return;
-        antes.disconnect();
-        pizzas.slice(1).reduce(function (cola, p) { return cola.then(function () { return lista(cargar(p)); }); }, lista(uno("img", pizzas[0])));
-      }, { rootMargin: "200px 0px" });
-      antes.observe(sabores);
+  /* Apenas el dedo apoya en un plato, su sección se dibuja escondida: cuando suelta, ya está lista. */
+  var dibujada = "";
+  function preparar(id) {
+    if (dibujada !== id) { dibujar(CARTA[id]); dibujada = id; }
+  }
+  mesa.addEventListener("pointerdown", function (e) {
+    var a = e.target.closest && e.target.closest(".platos a"); if (!a || abierta) return;
+    preparar(a.getAttribute("href").slice(1)); hoja.classList.add("espera"); hoja.hidden = false; void hoja.offsetHeight;
+  }, { passive: true });
+
+  /* ABRIR Y VOLVER ------------------------------------------------------ */
+  var tapar = 0;
+  function destapar() { clearTimeout(tapar); raiz.classList.remove("tapada"); }
+  function mostrar(cual, deTramo) {
+    var ya = abierta === cual; hoja.classList.remove("espera"); [hoja, busqueda, consulta].forEach(function (x) { x.hidden = x !== cual; });
+    abierta = cual; scrollTo(0, 0); marcar(deTramo);
+    clearTimeout(tapar); if (!ancha.matches) tapar = setTimeout(function () { raiz.classList.add("tapada"); }, 500);   /* la mesa descansa mientras se lee */
+    return ya;
+  }
+  function abrirSeccion(sec, plato, callado) {
+    var origen = null, foto = uno('#mesa a[href="#' + sec.id + '"] .plato img');
+    if ((!abierta || ancha.matches) && foto && !quieto() && !callado) { var r = foto.getBoundingClientRect(); if (r.right > 0 && r.left < innerWidth) origen = r; }
+    var i = TRAMOS.indexOf(sec.tramo); if (i !== tramo) irATramo(i, ancha.matches);
+    preparar(sec.id); todos(".marcada", hoja).forEach(function (x) { x.classList.remove("marcada"); }); mostrar(hoja, sec.tramo); if (callado) return; doc.title = sec.titulo + " | Potre";
+    if (hoja.animate && !quieto()) {
+      hoja.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
+      var f = uno(".hoja-foto img", hoja), s = "cubic-bezier(.2, .8, .2, 1)";
+      if (f && origen) { var q = f.getBoundingClientRect(), k = Math.min(origen.width / q.width, origen.height / q.height), abajo = origen.bottom - q.height * k / 2; f.animate([{ transform: "translate(" + (origen.left + origen.width / 2 - q.left - q.width / 2) + "px," + (abajo - q.top - q.height / 2) + "px) scale(" + k + ")" }, { transform: "none" }], { duration: 440, easing: s }); }
+      else if (f) f.animate([{ transform: "translateX(60vw) rotate(14deg)" }, { transform: "none" }], { duration: 480, easing: s });
+      todos(".grupo", hoja).slice(0, 2).forEach(function (g) { g.animate([{ transform: "translateY(36px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: s }); });
     }
-    sabores.addEventListener("click", function (e) {
-      var b = e.target.closest("button"); if (!b || b.getAttribute("aria-pressed") === "true") return;
-      todos("button", sabores).forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-      /* En pantallas bajas la tabla puede haber quedado arriba: se la trae a la vista para que se vea lo que se sirve. */
-      if (servida.getBoundingClientRect().top < -40) scrollTo({ top: scrollY + servida.getBoundingClientRect().top - 60, behavior: raiz.classList.contains("quieto") ? "auto" : "smooth" });
-      var nueva = pizzas.filter(function (p) { return p.dataset.pizza === b.dataset.pizza; })[0], turno = ++pedido;
-      lista(cargar(nueva)).then(function () {
-        if (turno !== pedido) return;
-        var vieja = actual; actual = nueva;
-        pizzas.forEach(function (p) { p.classList.remove("llega", "sale", "cosa", "anima"); if (p !== vieja && p !== nueva) p.hidden = true; });
-        nueva.hidden = false; void nueva.offsetWidth;
-        if (raiz.classList.contains("quieto")) { vieja.hidden = true; return; }
-        vieja.classList.add("sale"); nueva.classList.add("llega");
-        vieja.addEventListener("animationend", function fin() { vieja.removeEventListener("animationend", fin); if (vieja !== actual) { vieja.hidden = true; vieja.classList.remove("sale"); } });
-      });
-    });
+    var li = plato && doc.getElementById("p-" + plato);
+    if (li) { scrollTo(0, li.getBoundingClientRect().top + scrollY - innerHeight * .3); li.classList.add("marcada"); }
+    uno("h1", hoja).focus({ preventScroll: true });
   }
+  function cerrar(i) {
+    if (ancha.matches) {   /* en la compu no se cierra nada: al cambiar de tramo se muestra su primera sección */
+      irATramo(i, !!abierta); doc.title = titulo0;
+      if (i === 3) mostrar(consulta, "lugar"); else abrirSeccion(ORDEN.filter(function (s) { return s.tramo === TRAMOS[i]; })[0], "", !abierta); return;
+    }
+    destapar();
+    if (!abierta) { irATramo(i, true); return; }
+    var c = abierta, foco = c === hoja && uno("h1", hoja) ? uno('#mesa a[href="#' + ultima + '"]') : null; abierta = null; doc.title = titulo0; irATramo(i, false);
+    var fin = function () { if (abierta !== c) c.hidden = true; if (!abierta) scrollTo(0, 0); };
+    if (c.animate && !quieto()) { var y = scrollY; c.style.marginTop = -y + "px"; scrollTo(0, 0); var a = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, fill: "forwards" }); a.onfinish = function () { fin(); a.cancel(); c.style.marginTop = ""; }; } else fin();
+    if (foco) foco.focus({ preventScroll: true });
+  }
+  var ultima = "";
+  function ruta() {
+    var v = decodeURIComponent(location.hash.slice(1)).split("/"), id = v[0];
+    if (CARTA[id]) { ultima = id; abrirSeccion(CARTA[id], v[1]); }
+    else if (id === "buscar") { mostrar(busqueda, "buscar"); doc.title = "Buscar | Potre"; buscar(); }
+    else if (id === "consultar") { irATramo(3, false); mostrar(consulta, "lugar"); doc.title = "¿Cuántos son? | Potre"; }
+    else cerrar(Math.max(0, TRAMOS.indexOf(id)));
+  }
+  /* Atrás siempre vuelve a la mesa: pasar de una sección a otra o de un tramo a otro no suma pasos. */
+  doc.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a || e.ctrlKey || e.metaKey) return;
+    var id = a.getAttribute("href").slice(1); e.preventDefault();
+    var esMesa = TRAMOS.indexOf(id) >= 0;
+    if (esMesa && abierta && llegoDeLaMesa && id === TRAMOS[tramo]) { history.back(); return; }
+    if (esMesa && abierta && llegoDeLaMesa) { pendiente = id; history.back(); return; }
+    if (esMesa || abierta) history.replaceState(history.state, "", "#" + id); else { llegoDeLaMesa = true; history.pushState({ hoja: 1 }, "", "#" + id); }
+    ruta();
+    if (id === "buscar") campo.focus();
+  });
+  var pendiente = "";
+  addEventListener("popstate", function () { llegoDeLaMesa = !!(history.state && history.state.hoja); if (pendiente) { history.replaceState(null, "", "#" + pendiente); pendiente = ""; } ruta(); });
 
-  /* ¿CUÁNTOS SON? ------------------------------------------------------ */
-  var form = uno("#consulta");
-  if (form) {
-    var vasos = uno("#vasos"), numero = uno("#personas"), menos = uno("#menos"), mas = uno("#mas"), fecha = uno("#fecha");
-    var aviso = uno("#aviso"), burbuja = uno("#burbuja"), texto = uno("#mensaje");
-    var TIPOS = ["pinta-200", "negroni-200", "cafe-rojo-240", "jarra-260", "pinta-200", "cafe-rojo-240", "negroni-200", "pinta-200"];
-    var n = 0, MIN = 2, MAX = 24;
-    var iso = function (d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); };
-    var hoy = new Date(), sabado = new Date(hoy); sabado.setDate(hoy.getDate() + ((6 - hoy.getDay() + 7) % 7 || 7));
-    fecha.min = iso(hoy); fecha.value = iso(sabado);
-    var poblar = function (k, animar) {
-      k = Math.max(MIN, Math.min(MAX, k));
-      while (vasos.children.length > k) vasos.removeChild(vasos.lastChild);
-      while (vasos.children.length < k) {
-        var s = doc.createElement("span"), i = new Image();
-        i.src = "img/" + TIPOS[vasos.children.length % TIPOS.length] + ".webp"; i.alt = ""; i.width = 200; i.height = 200; i.decoding = "async";
-        if (animar) s.className = "nuevo";
-        s.appendChild(i); vasos.appendChild(s);
-      }
-      vasos.classList.toggle("muchos", k > 15);
-      n = k; numero.textContent = k; menos.disabled = k <= MIN; mas.disabled = k >= MAX;
-      if (!burbuja.hidden) componer();
-    };
-    var componer = function () {
-      var m = uno("input[name=momento]:checked", form).value, p = (fecha.value || "").split("-");
-      if (p.length !== 3 || fecha.value < fecha.min) { aviso.textContent = "Elegí un día, de hoy en adelante."; burbuja.hidden = true; return false; }
-      var d = new Date(+p[0], +p[1] - 1, +p[2]);
-      if (m === "cenar" && d.getMonth() === 11 && (d.getDate() === 24 || d.getDate() === 31)) { aviso.textContent = "El 24 y el 31 de diciembre a la noche Potre cierra. Probá con otro día."; burbuja.hidden = true; return false; }
-      aviso.textContent = "";
-      texto.textContent = "Hola, Potre. Somos " + n + " y queremos " + m + " el " + d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }).replace(",", "") + ". ¿Tienen lugar?";
-      return true;
-    };
-    menos.addEventListener("click", function () { poblar((n || 4) - 1, false); });
-    mas.addEventListener("click", function () { poblar((n || 4) + 1, true); });
-    form.addEventListener("change", function () { if (!burbuja.hidden || aviso.textContent) componer(); });
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      if (componer()) { burbuja.hidden = false; if (burbuja.getBoundingClientRect().bottom > innerHeight) burbuja.scrollIntoView({ block: "center", behavior: raiz.classList.contains("quieto") ? "auto" : "smooth" }); }
+  /* BUSCAR -------------------------------------------------------------- */
+  var campo = doc.getElementById("campo"), resultados = doc.getElementById("resultados"), cuantos = doc.getElementById("cuantos");
+  function marcarTexto(e, texto, palabras) {
+    var base = plano(texto), cortes = [], p = 0;
+    palabras.forEach(function (w) { var i = base.indexOf(w); while (i >= 0) { cortes.push([i, i + w.length]); i = base.indexOf(w, i + w.length); } });
+    cortes.sort(function (a, b) { return a[0] - b[0]; });
+    cortes.forEach(function (c) { if (c[0] < p) return; e.appendChild(doc.createTextNode(texto.slice(p, c[0]))); e.appendChild(nuevo("mark", "", texto.slice(c[0], c[1]))); p = c[1]; });
+    e.appendChild(doc.createTextNode(texto.slice(p))); return e;
+  }
+  function buscar() {
+    var texto = campo.value.trim(), palabras = plano(texto).split(/\s+/).filter(function (w) { return w.length > 1; }), total = 0; resultados.textContent = "";
+    if (!palabras.length) {
+      cuantos.textContent = ""; var ideas = nuevo("div", "ideas"), ul = nuevo("ul"); ideas.appendChild(nuevo("p", "", "O elegí una sección:"));
+      ORDEN.forEach(function (s) { var li = nuevo("li"), a = nuevo("a", "", s.titulo); a.href = "#" + s.id; li.appendChild(a); ul.appendChild(li); }); ideas.appendChild(ul); resultados.appendChild(ideas); return;
+    }
+    ORDEN.forEach(function (s) {
+      var ul = nuevo("ul", "filas");
+      s.grupos.forEach(function (g) { g.platos.forEach(function (p) {
+        if (!palabras.every(function (w) { return p.plano.indexOf(w) >= 0; })) return; total++;
+        var li = nuevo("li"), a = nuevo("a"), pr = nuevo("span", "p precios"); a.href = "#" + s.id + "/" + p.clave; a.appendChild(marcarTexto(nuevo("span", "n"), p.nombre, palabras));
+        if (p.precios.length) { if (p.precios.length > 1) pr.appendChild(nuevo("small", "", "desde")); pr.appendChild(doc.createTextNode(miles(Math.min.apply(null, p.precios.map(function (x) { return x.v; }))))); } else { pr.classList.add("sin"); pr.textContent = "Consultar"; }
+        a.appendChild(pr); if (p.desc) a.appendChild(marcarTexto(nuevo("span", "d"), p.desc, palabras)); li.appendChild(a); ul.appendChild(li);
+      }); });
+      if (ul.children.length) { resultados.appendChild(nuevo("h2", "", s.titulo)); resultados.appendChild(ul); }
     });
-    if ("IntersectionObserver" in window) {
-      var mesa = new IntersectionObserver(function (es) {
-        if (!es[0].isIntersecting) return;
-        mesa.disconnect();
-        if (raiz.classList.contains("quieto")) { poblar(4, false); return; }
-        [2, 3, 4].forEach(function (k, i) { setTimeout(function () { if (n < k) poblar(k, true); }, 120 + i * 130); });
-      }, { rootMargin: "0px 0px -20% 0px" });
-      mesa.observe(vasos);
-      numero.textContent = 4; n = 0;
-    } else poblar(4, false);
+    cuantos.textContent = total === 1 ? "Un plato encontrado" : total + " platos encontrados";
+    if (!total) resultados.appendChild(nuevo("p", "nada", "No encontramos “" + texto + "” en la carta. Probá con otra palabra, por ejemplo un ingrediente."));
   }
+  campo.addEventListener("input", function () { buscar(); scrollTo(0, 0); });
+  doc.getElementById("form-buscar").addEventListener("submit", function (e) { e.preventDefault(); campo.blur(); });
 
-  /* Con mouse, lo que está sobre la mesa de la portada se corre apenas: da profundidad. */
-  if (portada && window.matchMedia && matchMedia("(hover: hover) and (min-width: 1024px)").matches) {
-    var capas = [[".portada-tabla", 7], [".portada-pinta", 12], [".papel-portada", 3], [".tenedor", 5], [".cuchillo", 5]].map(function (c) { return [uno(c[0]), c[1]]; }), mx = 0, my = 0, pend = false;
-    portada.addEventListener("pointermove", function (e) {
-      mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5;
-      if (pend || raiz.classList.contains("quieto")) return;
-      pend = true;
-      requestAnimationFrame(function () { pend = false; capas.forEach(function (c) { if (c[0]) c[0].style.translate = (-mx * c[1]).toFixed(1) + "px " + (-my * c[1]).toFixed(1) + "px"; }); });
-    }, { passive: true });
+  /* ¿CUÁNTOS SON? ------------------------------------------------------- */
+  var form = doc.getElementById("form-consulta"), vasos = doc.getElementById("vasos"), fecha = doc.getElementById("fecha"), personas = doc.getElementById("personas"), aviso = doc.getElementById("aviso"), burbuja = doc.getElementById("burbuja"), n = 0, armado = false;
+  var VASOS = ["pinta", "tragos", "sin-alcohol", "vinos"], dos = function (x) { return (x < 10 ? "0" : "") + x; };
+  var iso = function (d) { return d.getFullYear() + "-" + dos(d.getMonth() + 1) + "-" + dos(d.getDate()); };
+  function poblar(k, animar) {
+    n = Math.max(1, Math.min(24, k)); personas.textContent = n;
+    while (vasos.children.length > n) vasos.removeChild(vasos.lastChild);
+    while (vasos.children.length < n) { var s = nuevo("span", animar ? "nuevo" : ""), i = new Image(); i.alt = ""; i.src = "img/" + VASOS[vasos.children.length % VASOS.length] + "-240.webp"; s.appendChild(i); vasos.appendChild(s); }
+    doc.getElementById("menos").disabled = n <= 1; doc.getElementById("mas").disabled = n >= 24; if (armado) armar();
   }
+  doc.getElementById("menos").addEventListener("click", function () { poblar(n - 1, true); });
+  doc.getElementById("mas").addEventListener("click", function () { poblar(n + 1, true); });
+  (function () { var d = new Date(), hoy = iso(d); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); fecha.min = hoy; fecha.value = iso(d); })();
+  poblar(4, false);
+  function revisar() {
+    var m = form.elements.momento.value, dia = fecha.value.slice(5), t = "";
+    if (!fecha.value) t = "Elegí un día.";
+    else if (fecha.value < fecha.min) t = "Ese día ya pasó. Elegí otro.";
+    else if (m === "cenar" && (dia === "12-24" || dia === "12-31")) t = "Ese día Potre cierra a la noche. Probá con el almuerzo o con otra fecha.";
+    aviso.textContent = t; return !t;
+  }
+  /* Una vez armado, el mensaje queda a la vista y se actualiza solo. Nunca se achica la página: movería lo que se está por tocar. */
+  function armar() {
+    var bien = revisar(); burbuja.style.visibility = bien ? "" : "hidden"; if (!bien) return false;
+    var p = fecha.value.split("-"), d = new Date(+p[0], p[1] - 1, +p[2]), cuando = d.toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
+    doc.getElementById("mensaje").textContent = "Hola, Potre. " + (n === 1 ? "Soy 1 y quiero " : "Somos " + n + " y queremos ") + form.elements.momento.value + " el " + cuando + ". ¿Tienen lugar?";
+    armado = true; burbuja.hidden = false; return true;
+  }
+  form.addEventListener("change", function () { if (armado) armar(); else revisar(); });
+  form.addEventListener("submit", function (e) {
+    e.preventDefault(); if (!armar()) return;
+    var r = burbuja.getBoundingClientRect(), tope = innerHeight - 70; if (r.bottom > tope) scrollTo({ top: scrollY + r.bottom - tope + 16, behavior: quieto() ? "auto" : "smooth" });
+  });
 
-  /* VER SIN ANIMACIONES ------------------------------------------------ */
-  var quieto = uno("#quieto");
-  if (quieto) {
-    var rotulo = function () { quieto.textContent = raiz.classList.contains("quieto") ? "Ver con animaciones" : "Ver sin animaciones"; };
-    quieto.addEventListener("click", function () {
-      var si = raiz.classList.toggle("quieto");
-      try { localStorage.setItem("potre-quieto", si ? "1" : "0"); } catch (e) {}
-      rotulo();
-    });
-    rotulo();
-  }
+  /* VER SIN ANIMACIONES ------------------------------------------------- */
+  var bq = doc.getElementById("quieto");
+  function rotulo() { bq.textContent = quieto() ? "Ver con animaciones" : "Ver sin animaciones"; }
+  bq.addEventListener("click", function () { var q = raiz.classList.toggle("quieto"); try { if (q) localStorage.setItem("potre-quieto", "1"); else localStorage.removeItem("potre-quieto"); } catch (e) {} rotulo(); });
+  rotulo();
+
+  /* ARRANQUE ------------------------------------------------------------ */
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  llegoDeLaMesa = !!(history.state && history.state.hoja);
+  ruta();
+  var alCambiar = function () { destapar(); ruta(); }; if (ancha.addEventListener) ancha.addEventListener("change", alCambiar); else ancha.addListener(alCambiar);
+  /* Cuando ya se ve todo, se piden las fotos de los otros tramos: al pasar, están. */
+  addEventListener("load", function () { setTimeout(function () { todos('#mesa img[loading="lazy"]').forEach(function (i) { i.loading = "eager"; }); }, 1200); });
 })();
