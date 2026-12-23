@@ -32,12 +32,12 @@
 
   /* LA MESA ------------------------------------------------------------- */
   var mesa = doc.getElementById("mesa"), TRAMOS = ["comer", "tomar", "dulce", "lugar"], tramo = 0, titulo0 = doc.title;
-  var hoja = doc.getElementById("hoja"), busqueda = doc.getElementById("busqueda"), consulta = doc.getElementById("consulta"), abierta = null, llegoDeLaMesa = false;
+  var hoja = null, HOJAS = {}, busqueda = doc.getElementById("busqueda"), consulta = doc.getElementById("consulta"), abierta = null, llegoDeLaMesa = false;
   var ancha = matchMedia("(min-width: 1000px)");   /* compu: la mesa y la carta se ven a la vez */
   function marcar(cual) { todos("#barra a").forEach(function (a) { if (a.getAttribute("data-tramo") === cual) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); }); }
   function irATramo(i, suave) {
     tramo = i; marcar(TRAMOS[i]);
-    var x = i * mesa.clientWidth;
+    var x = i * mesa.clientWidth; if (i) window.FOTOS();
     if (suave && !quieto() && "scrollBehavior" in raiz.style) mesa.scrollTo({ left: x, behavior: "smooth" }); else mesa.scrollLeft = x;
     prenderLuces();
   }
@@ -46,14 +46,14 @@
     if (pedido || (abierta && !ancha.matches)) return; pedido = true;
     requestAnimationFrame(function () {
       pedido = false; if (abierta && !ancha.matches) return;
-      var i = Math.max(0, Math.min(3, Math.round(mesa.scrollLeft / mesa.clientWidth)));
+      var i = Math.max(0, Math.min(3, Math.round(mesa.scrollLeft / mesa.clientWidth))); if (mesa.scrollLeft > 8) window.FOTOS();
       if (i !== tramo) { tramo = i; marcar(TRAMOS[i]); if (!ancha.matches) history.replaceState(history.state, "", "#" + TRAMOS[i]); prenderLuces(); }
     });
   }, { passive: true });
   addEventListener("resize", function () { if (!abierta || ancha.matches) mesa.scrollLeft = tramo * mesa.clientWidth; });
   function prenderLuces() {
     var luz = uno(".vista-prendida"); if (tramo !== 3 || luz.classList.contains("prendida")) return;
-    luz.loading = "eager"; lista(luz).then(function () { setTimeout(function () { luz.classList.add("prendida"); }, 350); });
+    lista(luz).then(function () { setTimeout(function () { luz.classList.add("prendida"); }, 350); });
   }
   function lista(img) {
     var espera = new Promise(function (ok) { setTimeout(ok, 2500); }), foto = img.decode ? img.decode().catch(function () {}) : Promise.resolve();
@@ -61,10 +61,10 @@
   }
   /* Al entrar se sirve la mesa: cada plato llega de su lado y queda. */
   var LADOS = [["-70vw", "0", "-16deg"], ["60vw", "0", "14deg"], ["60vw", "0", "14deg"], ["-60vw", "0", "-14deg"], ["0", "60vh", "10deg"], ["60vw", "0", "14deg"], ["-60vw", "20vh", "-14deg"], ["0", "50vh", "-10deg"]];
-  todos("#comer .plato").forEach(function (p, i) {
+  var servida = Promise.all(todos("#comer .plato").map(function (p, i) {
     p.style.setProperty("--i", i); p.style.setProperty("--de-x", LADOS[i][0]); p.style.setProperty("--de-y", LADOS[i][1]); p.style.setProperty("--de-g", LADOS[i][2]);
-    lista(uno("img", p)).then(function () { p.classList.add("puesto"); });
-  });
+    return lista(uno("img", p)).then(function () { p.classList.add("puesto"); });
+  }));
 
   /* Si una foto no llega por la señal, se vuelve a pedir dos veces más. */
   function reintentar(i) {
@@ -72,12 +72,12 @@
     setTimeout(function () { var s = i.srcset, u = i.src.split("?")[0] + "?" + v; i.srcset = ""; i.src = u; if (s) i.srcset = s.replace(/\.webp(\?\d)?/g, ".webp?" + v); }, 1200 * v);
   }
   doc.addEventListener("error", function (e) { if (e.target.tagName === "IMG") reintentar(e.target); }, true);
-  todos("#mesa img").forEach(function (i) { if (i.complete && !i.naturalWidth) reintentar(i); });   /* las que fallaron antes de llegar acá */
+  todos("#mesa img").forEach(function (i) { if (i.getAttribute("src") && i.complete && !i.naturalWidth) reintentar(i); });   /* las que fallaron antes de llegar acá */
 
   /* UNA SECCIÓN DE LA CARTA --------------------------------------------- */
-  function img(foto, ancho, medidas) { var i = new Image(); i.decoding = "async"; i.alt = ""; i.sizes = medidas; i.srcset = (foto === "pizza" ? [420, 620, 860] : [240, 360, 520]).map(function (w) { return "img/" + foto + "-" + w + ".webp " + w + "w"; }).join(", "); i.src = "img/" + foto + "-" + ancho + ".webp"; return i; }
-  function fila(p, cols) {
-    var li = nuevo("li"), extra = []; li.id = "p-" + p.clave;
+  function img(foto, ancho, medidas) { var i = new Image(); i.decoding = "async"; i.loading = "lazy"; i.alt = ""; i.sizes = medidas; i.srcset = (foto === "pizza" ? [420, 620, 860] : [240, 360, 520]).map(function (w) { return "img/" + foto + "-" + w + ".webp " + w + "w"; }).join(", "); i.src = "img/" + foto + "-" + ancho + ".webp"; return i; }
+  function fila(p, cols, sec) {
+    var li = nuevo("li"), extra = []; li.id = "p-" + sec.id + "-" + p.clave;
     li.appendChild(nuevo("span", "n", p.nombre));
     if (cols) {
       cols.forEach(function (c) { var q = p.precios.filter(function (x) { return x.t === c; })[0], s = nuevo("span", "p", ""); if (q) { s.appendChild(nuevo("span", "oculto", c + " ")); s.appendChild(doc.createTextNode(miles(q.v))); } li.appendChild(s); });
@@ -95,50 +95,58 @@
     return cols.length ? cols : orden;
   }
   function dibujar(sec) {
-    hoja.textContent = "";
-    var larga = sec.foto && sec.titulo.split(" ").some(function (w) { return w.length > 10; }), cab = nuevo("header", "hoja-cabeza" + (sec.foto ? "" : " sin-foto") + (larga ? " largo" : "")), v = nuevo("a", "volver"), h = nuevo("h1", "", sec.titulo);
-    v.href = "#" + sec.tramo; v.innerHTML = '<svg aria-hidden="true"><use href="#volver"/></svg>Secciones'; h.tabIndex = -1; h.id = "t-hoja"; hoja.setAttribute("aria-labelledby", "t-hoja");
+    var hoja = nuevo("article", "hoja espera"), larga = sec.foto && sec.titulo.split(" ").some(function (w) { return w.length > 10; }), cab = nuevo("header", "hoja-cabeza" + (sec.foto ? "" : " sin-foto") + (larga ? " largo" : "")), v = nuevo("a", "volver"), h = nuevo("h1", "", sec.titulo);
+    v.href = "#" + sec.tramo; v.innerHTML = '<svg aria-hidden="true"><use href="#volver"/></svg>Secciones'; h.tabIndex = -1; h.id = "t-" + sec.id; hoja.setAttribute("aria-labelledby", h.id);
     cab.appendChild(v); cab.appendChild(h); if (sec.nota) cab.appendChild(nuevo("p", "nota", sec.nota));
-    if (sec.foto) { var f = nuevo("span", "hoja-foto"); f.appendChild(img(sec.foto, sec.foto === "pizza" ? 420 : 360, "(min-width: 600px) 280px, 49vw")); cab.appendChild(f); }
+    if (sec.foto) { var f = nuevo("span", "hoja-foto"); f.appendChild(nuevo("img")).alt = ""; cab.appendChild(f); }
     hoja.appendChild(cab);
     sec.grupos.forEach(function (g) {
       var caja = nuevo("div", "grupo"), cols = columnas(g), ul = nuevo("ul", "filas");
       if (g.titulo) caja.appendChild(nuevo("h2", "", g.titulo));
       if (g.nota) caja.appendChild(nuevo("p", "grupo-nota", g.nota));
       if (cols) { caja.classList.add("con-tamanos"); caja.style.setProperty("--n", cols.length); var t = nuevo("div", "tamanos"); t.setAttribute("aria-hidden", "true"); cols.forEach(function (c) { t.appendChild(nuevo("span", "", c)); }); caja.appendChild(t); }
-      g.platos.forEach(function (p) { ul.appendChild(fila(p, cols)); }); caja.appendChild(ul); hoja.appendChild(caja);
+      g.platos.forEach(function (p) { ul.appendChild(fila(p, cols, sec)); }); caja.appendChild(ul); hoja.appendChild(caja);
     });
     hoja.appendChild(nuevo("p", "precios-nota", "Precios en pesos."));
     var sig = ORDEN[(ORDEN.indexOf(sec) + 1) % ORDEN.length], nav = nuevo("nav", "sigue"), a = nuevo("a"), tx = nuevo("span");
     a.href = "#" + sig.id; tx.appendChild(nuevo("small", "", "Seguí con")); tx.appendChild(nuevo("b", "", sig.titulo)); a.appendChild(tx);
     if (sig.foto) { var pl = nuevo("span", "plato"); pl.appendChild(img(sig.foto, sig.foto === "pizza" ? 420 : 240, "130px")); a.appendChild(pl); }
     nav.setAttribute("aria-label", "Sección siguiente"); nav.appendChild(a); hoja.appendChild(nav);
+    busqueda.parentNode.insertBefore(hoja, busqueda); return hoja;
   }
 
-  /* Apenas el dedo apoya en un plato, su sección se dibuja escondida: cuando suelta, ya está lista. */
-  var dibujada = "";
-  function preparar(id) {
-    if (dibujada !== id) { dibujar(CARTA[id]); dibujada = id; }
+  /* Cada sección se dibuja una sola vez y queda guardada, escondida. Se adelantan en los ratos libres, y si no llegó
+     a tiempo, apenas el dedo apoya en el plato: al abrir, solo hay que mostrarla. */
+  function preparar(id) { if (!HOJAS[id]) { HOJAS[id] = dibujar(CARTA[id]); void HOJAS[id].offsetHeight; } return HOJAS[id]; }
+  function vestir(h, sec) {   /* la foto que ya está en la mesa sirve al instante; si la pantalla lo pide, después se cambia por la grande */
+    var f = uno(".hoja-foto img", h), m = uno('#mesa a[href="#' + sec.id + '"] .plato img'); if (!f || f.src) return;
+    f.src = m && m.currentSrc && m.naturalWidth ? m.currentSrc : "img/" + sec.foto + "-" + (sec.foto === "pizza" ? 420 : 360) + ".webp";
+    var mejor = new Image(); mejor.onload = function () { f.src = mejor.src; };
+    setTimeout(function () { if (f.offsetWidth * (window.devicePixelRatio || 1) > f.naturalWidth * 1.1) mejor.src = "img/" + sec.foto + "-" + (sec.foto === "pizza" ? 620 : 520) + ".webp"; }, 700);
   }
   mesa.addEventListener("pointerdown", function (e) {
-    var a = e.target.closest && e.target.closest(".platos a"); if (!a || abierta) return;
-    preparar(a.getAttribute("href").slice(1)); hoja.classList.add("espera"); hoja.hidden = false; void hoja.offsetHeight;
+    var a = e.target.closest && e.target.closest(".platos a"), id = a && a.getAttribute("href").slice(1); if (CARTA[id] && !abierta) vestir(preparar(id), CARTA[id]);
   }, { passive: true });
+  var cola = ORDEN.slice(), enUnRato = window.requestIdleCallback ? function (f) { requestIdleCallback(f, { timeout: 2000 }); } : function (f) { setTimeout(f, 200); };
+  function adelantar() { var s = cola.shift(); if (!s) return; preparar(s.id); enUnRato(adelantar); }
+  servida.then(function () { window.FOTOS(); setTimeout(function () { enUnRato(adelantar); }, 1500); });
 
   /* ABRIR Y VOLVER ------------------------------------------------------ */
   var tapar = 0;
   function destapar() { clearTimeout(tapar); raiz.classList.remove("tapada"); }
+  function esHoja(x) { return !!x && x.tagName === "ARTICLE"; }
+  function guardar(h) { h.classList.remove("abierta"); h.classList.add("espera"); }
   function mostrar(cual, deTramo) {
-    var ya = abierta === cual; hoja.classList.remove("espera"); [hoja, busqueda, consulta].forEach(function (x) { x.hidden = x !== cual; });
+    if (hoja && hoja !== cual) guardar(hoja); [busqueda, consulta].forEach(function (x) { x.hidden = x !== cual; });
+    if (esHoja(cual)) { hoja = cual; cual.classList.remove("espera"); cual.classList.add("abierta"); }
     abierta = cual; scrollTo(0, 0); marcar(deTramo);
     clearTimeout(tapar); if (!ancha.matches) tapar = setTimeout(function () { raiz.classList.add("tapada"); }, 500);   /* la mesa descansa mientras se lee */
-    return ya;
   }
   function abrirSeccion(sec, plato, callado) {
     var origen = null, foto = uno('#mesa a[href="#' + sec.id + '"] .plato img');
     if ((!abierta || ancha.matches) && foto && !quieto() && !callado) { var r = foto.getBoundingClientRect(); if (r.right > 0 && r.left < innerWidth) origen = r; }
     var i = TRAMOS.indexOf(sec.tramo); if (i !== tramo) irATramo(i, ancha.matches);
-    preparar(sec.id); todos(".marcada", hoja).forEach(function (x) { x.classList.remove("marcada"); }); mostrar(hoja, sec.tramo); if (callado) return; doc.title = sec.titulo + " | Potre";
+    var h = preparar(sec.id); vestir(h, sec); todos(".marcada", h).forEach(function (x) { x.classList.remove("marcada"); }); mostrar(h, sec.tramo); if (callado) return; doc.title = sec.titulo + " | Potre";
     if (hoja.animate && !quieto()) {
       hoja.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
       var f = uno(".hoja-foto img", hoja), s = "cubic-bezier(.2, .8, .2, 1)";
@@ -146,7 +154,7 @@
       else if (f) f.animate([{ transform: "translateX(60vw) rotate(14deg)" }, { transform: "none" }], { duration: 480, easing: s });
       todos(".grupo", hoja).slice(0, 2).forEach(function (g) { g.animate([{ transform: "translateY(36px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 320, easing: s }); });
     }
-    var li = plato && doc.getElementById("p-" + plato);
+    var li = plato && doc.getElementById("p-" + sec.id + "-" + plato);
     if (li) { scrollTo(0, li.getBoundingClientRect().top + scrollY - innerHeight * .3); li.classList.add("marcada"); }
     uno("h1", hoja).focus({ preventScroll: true });
   }
@@ -157,8 +165,8 @@
     }
     destapar();
     if (!abierta) { irATramo(i, true); return; }
-    var c = abierta, foco = c === hoja && uno("h1", hoja) ? uno('#mesa a[href="#' + ultima + '"]') : null; abierta = null; doc.title = titulo0; irATramo(i, false);
-    var fin = function () { if (abierta !== c) c.hidden = true; if (!abierta) scrollTo(0, 0); };
+    var c = abierta, foco = esHoja(c) ? uno('#mesa a[href="#' + ultima + '"]') : null; abierta = null; doc.title = titulo0; irATramo(i, false);
+    var fin = function () { if (abierta !== c) { if (esHoja(c)) guardar(c); else c.hidden = true; } if (!abierta) scrollTo(0, 0); };
     if (c.animate && !quieto()) { var y = scrollY; c.style.marginTop = -y + "px"; scrollTo(0, 0); var a = c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 170, fill: "forwards" }); a.onfinish = function () { fin(); a.cancel(); c.style.marginTop = ""; }; } else fin();
     if (foco) foco.focus({ preventScroll: true });
   }
@@ -222,7 +230,7 @@
   function poblar(k, animar) {
     n = Math.max(1, Math.min(24, k)); personas.textContent = n;
     while (vasos.children.length > n) vasos.removeChild(vasos.lastChild);
-    while (vasos.children.length < n) { var s = nuevo("span", animar ? "nuevo" : ""), i = new Image(); i.alt = ""; i.src = "img/" + VASOS[vasos.children.length % VASOS.length] + "-240.webp"; s.appendChild(i); vasos.appendChild(s); }
+    while (vasos.children.length < n) { var s = nuevo("span", animar ? "nuevo" : ""), i = new Image(); i.alt = ""; i.loading = "lazy"; i.src = "img/" + VASOS[vasos.children.length % VASOS.length] + "-240.webp"; s.appendChild(i); vasos.appendChild(s); }
     doc.getElementById("menos").disabled = n <= 1; doc.getElementById("mas").disabled = n >= 24; if (armado) armar();
   }
   doc.getElementById("menos").addEventListener("click", function () { poblar(n - 1, true); });
@@ -260,6 +268,4 @@
   llegoDeLaMesa = !!(history.state && history.state.hoja);
   ruta();
   var alCambiar = function () { destapar(); ruta(); }; if (ancha.addEventListener) ancha.addEventListener("change", alCambiar); else ancha.addListener(alCambiar);
-  /* Cuando ya se ve todo, se piden las fotos de los otros tramos: al pasar, están. */
-  addEventListener("load", function () { setTimeout(function () { todos('#mesa img[loading="lazy"]').forEach(function (i) { i.loading = "eager"; }); }, 1200); });
 })();

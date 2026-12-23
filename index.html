@@ -30,13 +30,21 @@
       l.rel = "preload"; l.as = "font"; l.type = "font/woff2"; l.crossOrigin = ""; l.href = "letras/" + f + ".woff2";
       document.head.appendChild(l);
     });
+    /* Las fotos de los otros tramos se piden recién cuando la primera mesa está servida, o si la persona va para allá. */
+    window.FOTOS = function () {
+      new Image().src = "img/tabla.webp"; window.FOTOS = function () {};
+      [].forEach.call(document.querySelectorAll("img[data-src]"), function (i) {
+        if (i.getAttribute("data-srcset")) i.srcset = i.getAttribute("data-srcset");
+        i.src = i.getAttribute("data-src"); i.removeAttribute("data-src");
+      });
+    };
     /* Si se corta la señal y el resto del código no llega, la mesa se muestra servida igual y se avisa que la carta tarda. */
-    setTimeout(function () { if (window.POTRE) return; h.classList.remove("js"); var t = document.getElementById("tarda"); if (t) t.hidden = false; }, 6000);
+    setTimeout(function () { if (window.POTRE) return; h.classList.remove("js"); window.FOTOS(); var t = document.getElementById("tarda"); if (t) t.hidden = false; }, 6000);
   })(document.documentElement);
   /* Dentro del simulador de celular, el mouse hace de dedo. */
   if (/[?&]celu\b/.test(location.search)) document.head.appendChild(document.createElement("script")).src = "../presentacion/dedo.js";
 </script>
-<link rel="preload" as="image" href="img/mesa.webp">
+<link rel="preload" as="image" href="img/mesa.webp" fetchpriority="high">
 <link rel="stylesheet" href="css/potre.css">
 <script defer src="js/carta-datos.js"></script>
 <script defer src="js/potre.js"></script>
@@ -94,11 +102,11 @@
         <p>La cerveza artesanal es de la casa.</p>
       </header>
       <ul class="platos platos-tomar">
-        <li class="grande"><a href="#cervezas"><span class="plato par"><img src="img/jarra-360.webp" srcset="img/jarra-240.webp 240w, img/jarra-360.webp 360w, img/jarra-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="281" alt="" loading="lazy" fetchpriority="low" decoding="async"><img src="img/pinta-360.webp" srcset="img/pinta-240.webp 240w, img/pinta-360.webp 360w, img/pinta-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Cervezas</span></a></li>
-        <li><a href="#tragos"><span class="plato"><img src="img/tragos-360.webp" srcset="img/tragos-240.webp 240w, img/tragos-360.webp 360w, img/tragos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Tragos</span></a></li>
-        <li><a href="#vinos"><span class="plato"><img src="img/vinos-360.webp" srcset="img/vinos-240.webp 240w, img/vinos-360.webp 360w, img/vinos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Vinos y espumantes</span></a></li>
-        <li><a href="#sin-alcohol"><span class="plato"><img src="img/sin-alcohol-360.webp" srcset="img/sin-alcohol-240.webp 240w, img/sin-alcohol-360.webp 360w, img/sin-alcohol-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="356" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Sin alcohol</span></a></li>
-        <li><a href="#destilados"><span class="plato"><img src="img/destilados-360.webp" srcset="img/destilados-240.webp 240w, img/destilados-360.webp 360w, img/destilados-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="359" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Whiskies y destilados</span></a></li>
+        <li class="grande"><a href="#cervezas"><span class="plato par"><img data-src="img/jarra-360.webp" data-srcset="img/jarra-240.webp 240w, img/jarra-360.webp 360w, img/jarra-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="281" alt="" decoding="async"><img data-src="img/pinta-360.webp" data-srcset="img/pinta-240.webp 240w, img/pinta-360.webp 360w, img/pinta-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Cervezas</span></a></li>
+        <li><a href="#tragos"><span class="plato"><img data-src="img/tragos-360.webp" data-srcset="img/tragos-240.webp 240w, img/tragos-360.webp 360w, img/tragos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Tragos</span></a></li>
+        <li><a href="#vinos"><span class="plato"><img data-src="img/vinos-360.webp" data-srcset="img/vinos-240.webp 240w, img/vinos-360.webp 360w, img/vinos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Vinos y espumantes</span></a></li>
+        <li><a href="#sin-alcohol"><span class="plato"><img data-src="img/sin-alcohol-360.webp" data-srcset="img/sin-alcohol-240.webp 240w, img/sin-alcohol-360.webp 360w, img/sin-alcohol-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="356" alt="" decoding="async"></span><span class="nombre">Sin alcohol</span></a></li>
+        <li><a href="#destilados"><span class="plato"><img data-src="img/destilados-360.webp" data-srcset="img/destilados-240.webp 240w, img/destilados-360.webp 360w, img/destilados-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="359" alt="" decoding="async"></span><span class="nombre">Whiskies y destilados</span></a></li>
       </ul>
     </section>
 
@@ -108,10 +116,10 @@
         <p>Desayunos, meriendas y tortas.</p>
       </header>
       <ul class="platos platos-dulce">
-        <li><a href="#desayunos"><span class="plato"><img src="img/desayunos-360.webp" srcset="img/desayunos-240.webp 240w, img/desayunos-360.webp 360w, img/desayunos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Desayunos y meriendas</span></a></li>
-        <li><a href="#cafeteria"><span class="plato taza"><img src="img/cafeteria-360.webp" srcset="img/cafeteria-240.webp 240w, img/cafeteria-360.webp 360w, img/cafeteria-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Cafetería</span></a></li>
-        <li><a href="#pasteleria"><span class="plato"><img src="img/pasteleria-360.webp" srcset="img/pasteleria-240.webp 240w, img/pasteleria-360.webp 360w, img/pasteleria-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Pastelería</span></a></li>
-        <li><a href="#postres"><span class="plato"><img src="img/postres-360.webp" srcset="img/postres-240.webp 240w, img/postres-360.webp 360w, img/postres-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" loading="lazy" fetchpriority="low" decoding="async"></span><span class="nombre">Postres</span></a></li>
+        <li><a href="#desayunos"><span class="plato"><img data-src="img/desayunos-360.webp" data-srcset="img/desayunos-240.webp 240w, img/desayunos-360.webp 360w, img/desayunos-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Desayunos y meriendas</span></a></li>
+        <li><a href="#cafeteria"><span class="plato taza"><img data-src="img/cafeteria-360.webp" data-srcset="img/cafeteria-240.webp 240w, img/cafeteria-360.webp 360w, img/cafeteria-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Cafetería</span></a></li>
+        <li><a href="#pasteleria"><span class="plato"><img data-src="img/pasteleria-360.webp" data-srcset="img/pasteleria-240.webp 240w, img/pasteleria-360.webp 360w, img/pasteleria-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Pastelería</span></a></li>
+        <li><a href="#postres"><span class="plato"><img data-src="img/postres-360.webp" data-srcset="img/postres-240.webp 240w, img/postres-360.webp 360w, img/postres-520.webp 520w" sizes="(min-width: 1000px) 21vw, 46vw" width="360" height="360" alt="" decoding="async"></span><span class="nombre">Postres</span></a></li>
       </ul>
     </section>
   </div>
@@ -119,7 +127,7 @@
   <section class="tramo lugar" id="lugar" aria-labelledby="t-lugar">
     <div class="vista">
       <img class="vista-apagada" src="img/vista-chica-apagada.webp" width="400" height="500" alt="" decoding="async">
-      <img class="vista-prendida" src="img/vista-chica-800.webp" width="800" height="1000" alt="Terraza de madera al anochecer, con guirnaldas de luces prendidas" loading="lazy" fetchpriority="low" decoding="async">
+      <img class="vista-prendida" data-src="img/vista-chica-800.webp" width="800" height="1000" alt="Terraza de madera al anochecer, con guirnaldas de luces prendidas" decoding="async">
     </div>
     <div class="lugar-texto">
       <h2 id="t-lugar">Levantá la vista</h2>
@@ -137,8 +145,7 @@
   </section>
 </div>
 
-<!-- UNA SECCIÓN DE LA CARTA: la dibuja js/potre.js con lo que hay en js/carta-datos.js -->
-<article class="hoja" id="hoja" hidden></article>
+<!-- Las secciones de la carta las dibuja js/potre.js acá, con lo que hay en js/carta-datos.js -->
 <p class="sin-js" id="tarda" role="status" hidden>La carta está tardando. Si no aparece al tocar un plato, revisá la señal y <a href="index.html">volvé a cargarla</a>.</p>
 <noscript><p class="sin-js">Para ver los platos y precios hace falta tener JavaScript activado.</p></noscript>
 
