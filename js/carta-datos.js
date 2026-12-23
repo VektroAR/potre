@@ -133,7 +133,7 @@ Cerveza | 9000
 Alfajor | 4500 | De chocolate o de maicena.` },
 
     /* TOMAR */
-    { id: "cervezas", tramo: "tomar", titulo: "Cervezas", nota: "La artesanal es de la casa. Preguntá qué variedades hay hoy.", foto: "jarra", platos: `
+    { id: "cervezas", tramo: "tomar", titulo: "Cervezas", nota: "La artesanal es de la casa. Preguntá qué variedades hay hoy.", foto: "cervezas", platos: `
 Pinta Potre | 8000 | Cerveza artesanal.
 Jarra Potre | 13000 | Cerveza artesanal.
 Caja de dos artesanales | 13500
