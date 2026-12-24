@@ -85,13 +85,21 @@ var Visor = (function () {
       var esc = new Float32Array(16); function escalada(m) { for (var i = 0; i < 12; i++) esc[i] = m[i] * .01; for (i = 12; i < 16; i++) esc[i] = m[i]; return esc; }
 
       /* MOVIMIENTO ------------------------------------------------------ */
-      var baja = 0, pedido = 0, antes = 0, fina = false, activo = true, lentos = 0, cuadros = 0;
+      var baja = 0, pedido = 0, antes = 0, fina = false, activo = true, cuadros = 0, suma = 0, prueba = 0, fijo = false;
       /* Nitidez según el tamaño de la pantalla: en una tablet grande se mueve con hasta 1,6 millones de puntos y, al frenar, se redibuja con mucho más detalle */
       function nitidez(mueve) { var area = Math.max(1, lienzo.clientWidth * lienzo.clientHeight), d = window.devicePixelRatio || 1; return mueve ? Math.max(.8, Math.min(d, 2, Math.sqrt(1.6e6 / area)) - baja) : Math.min(d, 2.5, Math.max(1, Math.sqrt(4.2e6 / area))); }
       function cuadro(t) {
         pedido = 0; if (!activo) { antes = 0; return; } var real = antes ? t - antes : 16, dt = Math.min(60, real), sigue = false;
-        /* si el equipo no llega, baja la nitidez solo mientras se mueve; al frenar vuelve a quedar nítido */
-        if (antes && real > 4 && real < 200) { cuadros++; if (real > 24) lentos++; if (cuadros >= 24) { if (lentos > 8 && baja < 1.2) baja += .3; cuadros = lentos = 0; } }
+        /* si el equipo no llega, baja la nitidez solo mientras se mueve (al frenar vuelve a quedar nítido). Si con menos nitidez no mejora,
+           la demora viene de otro lado: la devuelve y no insiste */
+        if (antes && real > 4 && real < 200) {
+          suma += real;
+          if (++cuadros >= 24) {
+            var medio = suma / cuadros; cuadros = suma = 0;
+            if (prueba) { if (medio > prueba * .88) { baja = Math.max(0, baja - .3); fijo = true; } prueba = 0; }
+            else if (!fijo && medio > 22 && baja < 1.2) { prueba = medio; baja += .3; }
+          }
+        }
         if (est.viaje) { var j = est.viaje; if (!j.t0) j.t0 = t; var n = acotar((t - j.t0) / j.ms, 0, 1), k = mecer(n); ["giro", "alza", "lejos", "z"].forEach(function (c) { est[c] = j.de[c] + (j.a[c] - j.de[c]) * k; }); if (n >= 1) est.viaje = null; sigue = true; }
         else if (!est.toca && (Math.abs(est.vg) > .003 || Math.abs(est.va) > .003)) { est.giro += est.vg * dt; est.alza = acotar(est.alza + est.va * dt, 4, 52); var f = Math.exp(-dt / 280); est.vg *= f; est.va *= f; sigue = true; }
         /* al principio se mece apenas, para que se note que es un espacio y no una foto; después queda quieto y no gasta nada */

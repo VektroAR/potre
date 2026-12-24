@@ -29,7 +29,9 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 #mesa3d.lista { opacity: 1; }
 #mesa3d:active { cursor: grabbing; }
 .pista { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; color: #fff; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 12px #000, 0 0 12px #000; pointer-events: none; transition: opacity .4s; }
-.pista.fuera { opacity: 0; }
+.pista.fuera { opacity: 0; visibility: hidden; transition: opacity .4s, visibility 0s .4s; }
+/* Con el 3D ya a la vista, la foto de abajo no se dibuja más */
+#fotos.tapada { visibility: hidden; }
 .vistas { display: flex; flex: none; justify-content: center; height: 60px; padding: 0 6px; background: #000; color: #fff; }
 .vistas button { position: relative; flex: 1 1 0; max-width: 220px; min-width: 0; font: 600 1.25rem/1 var(--alta); font-size: clamp(1.05rem, 5vw, 1.4rem); white-space: nowrap; }
 .vistas button::before { content: ""; position: absolute; left: 8px; right: 8px; top: 0; height: 4px; background: var(--ambar); transform: scaleX(0); transition: transform .22s cubic-bezier(.2, .8, .3, 1); }

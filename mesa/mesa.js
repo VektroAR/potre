@@ -39,11 +39,11 @@
   function fotoFija(n) { [].slice.call(document.querySelectorAll("#fotos source")).forEach(function (s) { s.parentNode.removeChild(s); }); $("foto").className = "sola"; $("foto").src = "foto-" + n + ".webp"; }
   botones.forEach(function (b) { b.addEventListener("click", function () { elegir(b.getAttribute("data-vista")); }); });
   function traer(src) { return new Promise(function (bien, mal) { var s = document.createElement("script"); s.src = src; s.onload = bien; s.onerror = mal; document.body.appendChild(s); }); }
-  function sinSuerte() { visor = null; sin3d = true; $("mesa3d").classList.remove("lista"); $("pista").hidden = true; if (actual !== "mesa") fotoFija(actual); }
+  function sinSuerte() { visor = null; sin3d = true; $("fotos").className = ""; $("mesa3d").classList.remove("lista"); $("pista").hidden = true; if (actual !== "mesa") fotoFija(actual); }
   function arrancar(presenta) {
     var c = $("mesa3d");
     return Visor.crear(c, { datos: sirve(leer()) ? leer() : BASE, quieto: quieto(), toque: guardarPista, suelto: function () { botones.forEach(function (b) { b.setAttribute("aria-pressed", "false"); }); } }).then(function (v) {
-      visor = v; c.classList.add("lista"); if (actual !== "mesa") v.vista(actual); else if (presenta) { $("pista").hidden = false; setTimeout(v.presentar, 500); }
+      visor = v; c.classList.add("lista"); setTimeout(function () { if (visor) $("fotos").className = "tapada"; }, 900); if (actual !== "mesa") v.vista(actual); else if (presenta) { $("pista").hidden = false; setTimeout(v.presentar, 500); }
       if ("IntersectionObserver" in window) new IntersectionObserver(function (l) { v.activar(l[l.length - 1].isIntersecting); }).observe(c);
       /* si el equipo se queda sin memoria y suelta el 3D, vuelve la foto y se arma de nuevo una vez */
       c.addEventListener("webglcontextlost", function (e) { e.preventDefault(); sinSuerte(); if (arrancar.dos) return; arrancar.dos = true; var n = c.cloneNode(false); n.classList.remove("lista"); c.parentNode.replaceChild(n, c); setTimeout(function () { sin3d = false; arrancar(false).catch(sinSuerte); }, 800); });
